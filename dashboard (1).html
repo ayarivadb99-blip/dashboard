@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>案件進捗ダッシュボード</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@300;400;700;900&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0d0d0f;
+    --surface: #16161a;
+    --surface2: #1e1e24;
+    --border: #2a2a35;
+    --red: #ff3b5c;
+    --orange: #ff8c42;
+    --green: #00e5a0;
+    --blue: #4d9fff;
+    --text: #f0f0f5;
+    --muted: #6b6b80;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Noto Sans JP', sans-serif;
+    min-height: 100vh;
+    padding: 32px 24px;
+  }
+
+  .grain {
+    position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+    opacity: 0.4;
+  }
+
+  .wrap { position: relative; z-index: 1; max-width: 1000px; margin: 0 auto; }
+
+  header {
+    display: flex; align-items: flex-end; justify-content: space-between;
+    margin-bottom: 40px;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 24px;
+  }
+
+  .title-block h1 {
+    font-size: 28px; font-weight: 900; letter-spacing: -1px;
+    background: linear-gradient(135deg, #fff 0%, #888 100%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+
+  .title-block p { color: var(--muted); font-size: 13px; margin-top: 4px; font-family: 'DM Mono', monospace; }
+
+  .reload-btn {
+    background: var(--surface2); border: 1px solid var(--border);
+    color: var(--muted); font-family: 'DM Mono', monospace; font-size: 12px;
+    padding: 8px 16px; border-radius: 6px; cursor: pointer;
+    transition: all 0.2s;
+  }
+  .reload-btn:hover { color: var(--text); border-color: var(--blue); }
+
+  .stats {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px;
+    margin-bottom: 36px;
+  }
+
+  .stat-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; padding: 20px 24px;
+    animation: fadeUp 0.5s ease forwards; opacity: 0;
+  }
+  .stat-card:nth-child(1) { animation-delay: 0.1s; }
+  .stat-card:nth-child(2) { animation-delay: 0.2s; }
+  .stat-card:nth-child(3) { animation-delay: 0.3s; }
+
+  .stat-label {
+    font-size: 11px; color: var(--muted); letter-spacing: 1px;
+    text-transform: uppercase; font-family: 'DM Mono', monospace; margin-bottom: 10px;
+  }
+
+  .stat-value {
+    font-size: 42px; font-weight: 900; letter-spacing: -2px; line-height: 1;
+  }
+
+  .stat-value.red    { color: var(--red); }
+  .stat-value.orange { color: var(--orange); }
+  .stat-value.yellow { color: #ffd166; }
+
+  .stat-sub { font-size: 12px; color: var(--muted); margin-top: 8px; }
+
+  .section-title {
+    font-size: 12px; letter-spacing: 2px; text-transform: uppercase;
+    color: var(--muted); font-family: 'DM Mono', monospace;
+    margin-bottom: 16px;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .section-title::after {
+    content: ''; flex: 1; height: 1px; background: var(--border);
+  }
+
+  .alert-list { display: flex; flex-direction: column; gap: 10px; margin-bottom: 40px; }
+
+  .alert-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-left: 3px solid var(--red);
+    border-radius: 0 10px 10px 0; padding: 16px 20px;
+    display: grid; grid-template-columns: auto 1fr auto;
+    align-items: center; gap: 16px;
+    animation: fadeUp 0.4s ease forwards; opacity: 0;
+    transition: background 0.2s;
+  }
+  .alert-card:hover { background: var(--surface2); }
+  .alert-card.soon { border-left-color: var(--orange); }
+
+  .days-badge {
+    background: var(--red); color: #fff;
+    font-family: 'DM Mono', monospace; font-size: 11px; font-weight: 500;
+    padding: 4px 10px; border-radius: 4px; white-space: nowrap;
+  }
+  .days-badge.soon { background: var(--orange); }
+  .days-badge.over { background: #7a0020; animation: pulse 1s infinite; }
+
+  .alert-product { font-size: 15px; font-weight: 700; margin-bottom: 3px; }
+  .alert-advertiser { font-size: 12px; color: var(--muted); }
+
+  .alert-deadline {
+    font-family: 'DM Mono', monospace; font-size: 13px;
+    color: var(--muted); white-space: nowrap;
+  }
+
+  .empty {
+    text-align: center; padding: 48px; color: var(--muted);
+    background: var(--surface); border-radius: 12px; border: 1px solid var(--border);
+  }
+  .empty .icon { font-size: 40px; margin-bottom: 12px; }
+
+  .loading {
+    display: flex; align-items: center; justify-content: center;
+    gap: 12px; padding: 60px; color: var(--muted); font-size: 14px;
+  }
+  .spinner {
+    width: 20px; height: 20px; border: 2px solid var(--border);
+    border-top-color: var(--blue); border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+
+  .error-msg {
+    background: rgba(255,59,92,0.1); border: 1px solid rgba(255,59,92,0.3);
+    border-radius: 10px; padding: 20px 24px; color: var(--red); font-size: 14px;
+    line-height: 1.7;
+  }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; } 50% { opacity: 0.4; }
+  }
+</style>
+</head>
+<body>
+<div class="grain"></div>
+<div class="wrap">
+
+  <header>
+    <div class="title-block">
+      <h1>案件進捗ダッシュボード</h1>
+      <p id="last-updated">読み込み中...</p>
+    </div>
+    <button class="reload-btn" onclick="fetchData()">↻ 更新</button>
+  </header>
+
+  <div class="stats" id="stats-area" style="display:none">
+    <div class="stat-card">
+      <div class="stat-label">⚠ 要対応（2日以内）</div>
+      <div class="stat-value red" id="stat-urgent">—</div>
+      <div class="stat-sub">投稿未済の緊急案件</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">✗ 未投稿</div>
+      <div class="stat-value orange" id="stat-not-posted">—</div>
+      <div class="stat-sub" id="stat-not-posted-sub">件</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">¥ 未入金</div>
+      <div class="stat-value yellow" id="stat-not-paid">—</div>
+      <div class="stat-sub" id="stat-not-paid-sub">件</div>
+    </div>
+  </div>
+
+  <div id="alert-area">
+    <div class="section-title">要対応アラート</div>
+    <div class="loading"><div class="spinner"></div>スプレッドシートを読み込み中...</div>
+  </div>
+
+</div>
+
+<script>
+const GAS_URL = 'https://script.google.com/macros/s/AKfycbwG0Kjr1_NZz9L-qnnAMmz6ZdFS7DxRxxS3PbVc2xAfEf7wJYmyOkJoAXE-w7entywEPA/exec';
+
+async function fetchData() {
+  setLoading();
+  try {
+    const res = await fetch(GAS_URL);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const rows = await res.json();
+    processData(rows);
+  } catch (e) {
+    showError(`データ取得に失敗しました: ${e.message}\n\nApps ScriptのURLが正しいか、アクセス権限が「全員」になっているか確認してください。`);
+  }
+}
+
+function processData(rows) {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  let notPostedCount = 0;
+  let notPaidCount = 0;
+  let totalRows = 0;
+  const alerts = [];
+
+  for (const row of rows) {
+    if (!row) continue;
+
+    const isPaid   = row.paid   === true || row.paid   === 'TRUE' || row.paid   === '✓';
+    const isPosted = row.posted === true || row.posted === 'TRUE' || row.posted === '✓';
+    const deadlineRaw = row.deadline || '';
+    const advertiser  = row.advertiser || '';
+    const product     = row.product || '';
+
+    if (!advertiser && !product && !deadlineRaw) continue;
+    totalRows++;
+
+    if (!isPosted) notPostedCount++;
+    if (!isPaid)   notPaidCount++;
+
+    if (!isPosted && deadlineRaw) {
+      const deadline = new Date(deadlineRaw.replace(/\//g, '-'));
+      if (!isNaN(deadline)) {
+        deadline.setHours(0, 0, 0, 0);
+        const diff = Math.ceil((deadline - today) / (1000 * 60 * 60 * 24));
+        if (diff <= 2) {
+          alerts.push({ deadline, diff, advertiser, product, deadlineRaw });
+        }
+      }
+    }
+  }
+
+  alerts.sort((a, b) => a.deadline - b.deadline);
+  renderDashboard({ alerts, notPostedCount, notPaidCount, totalRows });
+}
+
+function renderDashboard({ alerts, notPostedCount, notPaidCount, totalRows }) {
+  document.getElementById('stats-area').style.display = 'grid';
+  document.getElementById('stat-urgent').textContent        = alerts.length;
+  document.getElementById('stat-not-posted').textContent    = notPostedCount;
+  document.getElementById('stat-not-posted-sub').textContent = `全 ${totalRows} 件中`;
+  document.getElementById('stat-not-paid').textContent      = notPaidCount;
+  document.getElementById('stat-not-paid-sub').textContent  = `全 ${totalRows} 件中`;
+
+  const area = document.getElementById('alert-area');
+  area.innerHTML = '<div class="section-title">要対応アラート（投稿未済 × 期限2日以内）</div>';
+
+  if (alerts.length === 0) {
+    area.innerHTML += `
+      <div class="empty">
+        <div class="icon">🎉</div>
+        <p>緊急の案件はありません！</p>
+      </div>`;
+  } else {
+    const list = document.createElement('div');
+    list.className = 'alert-list';
+
+    alerts.forEach((item, i) => {
+      const card = document.createElement('div');
+      const isOver  = item.diff < 0;
+      const isToday = item.diff === 0;
+      card.className = `alert-card ${isOver || isToday ? 'urgent' : 'soon'}`;
+      card.style.animationDelay = `${i * 0.07}s`;
+
+      let label, badgeClass;
+      if (item.diff < 0)        { label = `${Math.abs(item.diff)}日超過！`; badgeClass = 'over'; }
+      else if (item.diff === 0) { label = '今日締切！';                      badgeClass = 'over'; }
+      else if (item.diff === 1) { label = '明日締切';                        badgeClass = ''; }
+      else                      { label = `あと${item.diff}日`;              badgeClass = 'soon'; }
+
+      card.innerHTML = `
+        <div class="days-badge ${badgeClass}">${label}</div>
+        <div>
+          <div class="alert-product">${item.product || '(商品名なし)'}</div>
+          <div class="alert-advertiser">${item.advertiser || '(広告主なし)'}</div>
+        </div>
+        <div class="alert-deadline">${item.deadlineRaw}</div>
+      `;
+      list.appendChild(card);
+    });
+
+    area.appendChild(list);
+  }
+
+  const now = new Date();
+  document.getElementById('last-updated').textContent =
+    `最終更新: ${now.getFullYear()}/${now.getMonth()+1}/${now.getDate()} ${now.getHours()}:${String(now.getMinutes()).padStart(2,'0')}`;
+}
+
+function setLoading() {
+  document.getElementById('stats-area').style.display = 'none';
+  document.getElementById('alert-area').innerHTML = `
+    <div class="section-title">要対応アラート</div>
+    <div class="loading"><div class="spinner"></div>読み込み中...</div>`;
+}
+
+function showError(msg) {
+  document.getElementById('stats-area').style.display = 'none';
+  document.getElementById('alert-area').innerHTML = `
+    <div class="section-title">要対応アラート</div>
+    <div class="error-msg">${msg.replace(/\n/g, '<br>')}</div>`;
+}
+
+fetchData();
+</script>
+</body>
+</html>
